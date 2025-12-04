@@ -4,8 +4,8 @@ from typing import List, Dict, Tuple
 import random
 from math import radians, sin, cos, sqrt, asin
 
+# CONFIGURACIÓN DE PESOS
 PESO_FACTOR_TIEMPO = 2
-PESO_FACTOR_RIESGO = 4
 RADIO_TIERRA_KM = 6371
 
 DATOS_NODOS = {
@@ -53,23 +53,25 @@ def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     c = 2 * asin(sqrt(a))
     return c * RADIO_TIERRA_KM
 
-def calcular_metricas(p1_data: Dict, p2_data: Dict) -> Tuple[float, int, int, float]:
-    """Calcula DISTANCIA_KM, TIEMPO_EST_HRS, RIESGO_SEGURIDAD y PESO_COMBINADO."""
+def calcular_metricas(p1_data: Tuple, p2_data: Tuple) -> Tuple[float, int, int, float]:
+    """Calcula las métricas con lógica simplificada para el informe."""
+    
+    # Datos de los nodos (el índice 4 es RIESGO_INICIAL)
+    riesgo_destino = p2_data[4]
+    
+    # 1. Distancia
     distancia = haversine(p1_data[2], p1_data[3], p2_data[2], p2_data[3])
     
+    # 2. Tiempo (con ligera aleatoriedad para realismo en carreteras)
     velocidad_media = random.uniform(30, 60)
     tiempo = int(distancia / velocidad_media + random.randint(1, 5)) 
     tiempo = max(2, tiempo)
     
-    riesgo_base = max(p1_data[4], p2_data[4]) 
-    
-    # --- CONECTIVIDAD TOTAL: Sesgar riesgo bajo (Riesgo <= 5) ---
-    if random.random() < 0.90: 
-        riesgo = random.randint(1, 5) 
-    else: 
-        riesgo = random.randint(6, 10) 
+    # 3. Riesgo de la Ruta (LÓGICA SIMPLE: Riesgo = Destino)
+    riesgo = riesgo_destino
         
-    peso_combinado = (tiempo * PESO_FACTOR_TIEMPO) + (riesgo * PESO_FACTOR_RIESGO)
+    # 4. Peso Combinado (FÓRMULA CUADRÁTICA)
+    peso_combinado = (tiempo * PESO_FACTOR_TIEMPO) + (riesgo ** 2)
     
     return round(distancia, 2), tiempo, riesgo, round(peso_combinado, 2)
 
@@ -88,16 +90,15 @@ def generar_datos_geograficos() -> pd.DataFrame:
                         columns=["ID", "NOMBRE", "TIPO", "PAIS", "LAT", "LON", "RIESGO_INICIAL", "DESCRIPCION"])
 
 def generar_datos_rutas(df_puntos: pd.DataFrame) -> pd.DataFrame:
-    """Genera 120 rutas unidireccionales con costos coherentes."""
+    """Genera 120 rutas unidireccionales SIN BIDIRECCIONALIDAD."""
     nodos = df_puntos['ID'].tolist()
     rutas_con_peso = []
-    rutas_existentes = set()
-    num_rutas_meta = 120 
+    rutas_existentes = set() # Guarda tuplas (origen, destino)
+    num_rutas_meta = 160 
     
-    nodo_data_map = {row['ID']: (row['NOMBRE'], row['PAIS'], row['LAT'], row['LON'], row['RIESGO_INICIAL']) 
-                     for index, row in df_puntos.iterrows()}
+    nodo_data_map = {id_n: DATOS_NODOS[id_n] for id_n in nodos}
 
-    # Rutas manuales críticas
+    # Rutas críticas
     rutas_criticas_iniciales = [
         ("A001", "A002"), ("A001", "A007"), ("A001", "A024"), ("A001", "A010"),
         ("A005", "A002"), ("A008", "A007"), ("A015", "A017"), ("A030", "A011"),
@@ -105,24 +106,30 @@ def generar_datos_rutas(df_puntos: pd.DataFrame) -> pd.DataFrame:
     ]
     
     for origen, destino in rutas_criticas_iniciales:
-        if (origen, destino) in rutas_existentes: continue
+        # FILTRO DE UNIDIRECCIONALIDAD:
+        # Si ya existe la ruta inversa (destino -> origen), NO agregamos esta.
+        # Esto elimina casos manuales como A024->A001 si A001->A024 ya fue añadido.
+        if (origen, destino) in rutas_existentes or (destino, origen) in rutas_existentes: 
+            continue
+            
         p1 = nodo_data_map[origen]
         p2 = nodo_data_map[destino]
         d, t, r, p = calcular_metricas(p1, p2)
         rutas_con_peso.append([origen, destino, d, t, r, p])
         rutas_existentes.add((origen, destino))
 
-
-    # Generar el resto de rutas aleatorias (hasta 120)
+    # Rutas aleatorias
     while len(rutas_con_peso) < num_rutas_meta:
         origen, destino = random.sample(nodos, 2)
         
+        # FILTRO DE UNIDIRECCIONALIDAD PARA RUTAS ALEATORIAS:
+        # Solo agregamos si no existe ni la ruta directa ni la inversa.
         if (origen, destino) not in rutas_existentes and (destino, origen) not in rutas_existentes:
             p1 = nodo_data_map[origen]
             p2 = nodo_data_map[destino]
             d, t, r, p = calcular_metricas(p1, p2)
             
-            if d > 4000 and p < 150: continue
+            if d > 5000: continue
                  
             rutas_con_peso.append([origen, destino, d, t, r, p])
             rutas_existentes.add((origen, destino))
@@ -132,18 +139,11 @@ def generar_datos_rutas(df_puntos: pd.DataFrame) -> pd.DataFrame:
                                  "RIESGO_SEGURIDAD", "PESO_COMBINADO"])
 
 def crear_base_datos_simulada_escalada():
-    """Genera los archivos CSV de puntos y rutas."""
-    
     df_puntos = generar_datos_geograficos()
     df_rutas = generar_datos_rutas(df_puntos)
-
     df_puntos.to_csv('puntos_geograficos.csv', index=False)
     df_rutas.to_csv('rutas_cruz_roja.csv', index=False)
-    
-    print("✅ Base de datos (Real 31 Nodos) creada exitosamente.")
-    print(f"   - Total de nodos: {TOTAL_NODOS}")
-    print(f"   - Total de rutas generadas: {len(df_rutas)}")
-    
+    print("✅ Base de datos regenerada: SIN RUTAS BIDIRECCIONALES.")
     return df_puntos, df_rutas
 
 if __name__ == "__main__":

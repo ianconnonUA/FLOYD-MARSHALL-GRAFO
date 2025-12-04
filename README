@@ -1,79 +1,70 @@
-# 🌍 Optimización Logística Humanitaria en Zonas de Conflicto (TSP con Floyd-Warshall)
+# 🌍 Optimización Logística Humanitaria en Zonas de Conflicto
 
-Este proyecto implementa una solución de **teoría de grafos** para optimizar las rutas de suministro de ayuda humanitaria, resolviendo una variante compleja del **Problema del Viajante de Comercio (TSP)**.
+## Teoría de Grafos: Aplicación de Floyd-Warshall y TSP Heurístico en Digrafos
 
-El objetivo es encontrar el circuito más eficiente y seguro (menor "Costo Combinado") que visita 31 puntos críticos en África y Medio Oriente, utilizando el algoritmo de **Floyd-Warshall** para calcular las distancias óptimas.
-
----
-
-##  Objetivo del Proyecto
-
-El objetivo es determinar la secuencia de viaje óptima para un camión de la Cruz Roja que:
-
-1.  Comienza y finaliza en la **Base Principal (A001)** en Kinshasa.
-2.  Visita los **30 puntos de conflicto** definidos en la red (31 nodos totales).
-3.  Minimiza el **Costo Combinado** del viaje, donde el riesgo tiene el doble de peso que el tiempo.
-4.  El grafo está **totalmente conectado**, y el riesgo no es una restricción limitante, sino un factor de costo.
-
-###  Modelo de Costos
-El algoritmo minimiza la siguiente función para cada ruta:
-$$
-\text{Costo Combinado} = (2 \times \text{Tiempo Estimado}) + (4 \times \text{Riesgo de Seguridad})
-$$
+Este proyecto implementa una solución basada en **teoría de grafos** para optimizar rutas de suministro de ayuda humanitaria en África y Medio Oriente. Resuelve una variante compleja del **Problema del Viajante de Comercio (TSP)** sobre un grafo dirigido, priorizando la seguridad del convoy mediante una función de costo no lineal.
 
 ---
 
-##  Algoritmos Centrales
+## 🎯 Objetivo del Proyecto
 
-La solución se basa en una metodología de dos pasos que utiliza dos potentes herramientas de la teoría de grafos:
-
-### 1. Floyd-Warshall (Cálculo de Matriz de Costos)
-* **Función:** Resuelve el problema de la **Ruta más Corta entre Todos los Pares (APSP)**. Calcula el camino de menor costo entre cada uno de los 31 nodos.
-* **Importancia:** Genera una matriz de distancias mínimas (D) y una matriz de **predecesores (P)**. La matriz **P** es esencial para **reconstruir el camino exacto** (incluyendo nodos intermedios) para el informe final.
-
-### 2. Heurística del Vecino Más Cercano (TSP)
-* **Función:** Utiliza la matriz de costos de Floyd-Warshall (D) como entrada para construir el circuito global.
-* **Metodología:** Selecciona repetidamente el **nodo no visitado** con el menor costo de viaje desde la posición actual, hasta que todos los puntos hayan sido visitados y se regrese al origen.
-
-###  Algoritmo para Distancias
-La coherencia geográfica se garantiza mediante la **Fórmula de Haversine**, que calcula la distancia más corta (círculo máximo) entre las coordenadas reales de los puntos de conflicto.
+Determinar el circuito logístico óptimo para un convoy de la Cruz Roja que debe:
+1.  Partir y regresar a la **Base Principal (A001)** en Kinshasa.
+2.  Entregar suministros en **30 Puntos de Conflicto** (31 nodos en total).
+3.  Minimizar un **Costo Combinado** que penaliza severamente la exposición a zonas de alto riesgo.
 
 ---
 
-##  Resultados Clave del Circuito Final
+## ⚙️ Modelo Matemático y Lógica de Costos
 
-El circuito encontrado por la heurística de menor costo y reconstruido con las matrices de Floyd-Warshall arrojó las siguientes métricas:
+Para modelar con realismo las zonas de guerra, hemos diseñado una función de peso personalizada y restricciones topológicas estrictas.
 
-----------------------------------------------------------------------------------
-| MÉTRICA                      | VALOR                  |
-|:-----------------------------|:-----------------------|
-| Costo Total Optimizado       | 5352.00 (P. Combinado) |
-| Tiempo Estimado Total        | 2320.00 horas          |
-| Distancia Total Recorrida    | 93407.91 km            |
-| Riesgo Promedio del Circuito | 3.79                   |
+### 1. Lógica de Riesgo (Enfoque de Destino)
+La seguridad de un tramo se define por la peligrosidad del nodo al que se llega.
+> **"Si viajas hacia una zona de guerra, asumes el riesgo de esa zona."**
 
-CAMINO COMPLETO (Incluye Nodos Intermedios):
+* **Fórmula:** $Riesgo_{Tramo(A \to B)} = Riesgo_{Nodo(B)}$
+* Esto captura intuitivamente el gradiente de peligro: entrar a una zona roja es costoso; salir hacia una zona segura es "barato".
 
+### 2. Función de Costo (Penalización Cuadrática)
+El algoritmo no busca la ruta más corta en kilómetros, sino la más "barata" en términos operativos y de seguridad.
 
-A001 -> A024 -> A001 -> A002 -> A020 -> A022 -> A016 -> A013 -> A012 -> A014 -> A018 -> A017 -> A010 -> A008 -> A007 -> A010 -> A028 -> A006 -> A020 -> A004 -> A021 -> A018 -> A031 -> A019 -> A026 -> A004 -> A009 -> A011 -> A027 -> A023 -> A005 -> A030 -> A011 -> A028 -> A008 -> A025 -> A001 -> A024 -> A029 -> A015 -> A013 -> A012 -> A014 -> A003 -> A019 -> A022 -> A016 -> A001
+$$\text{Peso}_{Arista} = (2 \times \text{Tiempo Estimado}) + (\text{Riesgo}^2)$$
 
+* **Factor Tiempo ($2 \times T$):** Valora la eficiencia operativa.
+* **Factor Riesgo ($R^2$):** Aplica una penalización exponencial. Un riesgo extremo (10) suma **100** al costo, forzando al algoritmo a preferir rodeos largos pero seguros.
+
+### 3. Restricción de Unidireccionalidad Estricta
+Para aumentar el realismo logístico, el grafo es estrictamente dirigido.
+* **Condición:** La existencia de una ruta $A \to B$ **no implica** la existencia de la ruta inversa $B \to A$.
+* **Impacto:** Esto obliga al algoritmo a buscar circuitos de retorno reales ("loops") en lugar de volver por la misma carretera, simulando operaciones donde las rutas de evacuación difieren de las de inserción.
 
 ---
 
-##  Estructura del Código y Visualización
+## 🧠 Algoritmos Implementados
 
-El proyecto se divide en tres archivos principales:
+La solución utiliza una metodología híbrida de dos fases:
 
-| Archivo | Responsabilidad Principal |
+### Fase 1: Floyd-Warshall (APSP)
+* **Propósito:** Calcular la ruta más eficiente entre **todos los pares de nodos** del mapa.
+* **Salida:** Matriz de Costos Mínimos ($D$) y Matriz de Predecesores ($P$) para reconstruir el camino exacto.
+
+### Fase 2: Heurística del Vecino Más Cercano (TSP)
+* **Propósito:** Construir el circuito global que visita los 31 puntos.
+* **Funcionamiento:** Desde la posición actual, consulta la matriz $D$ para encontrar el siguiente punto crítico no visitado con el menor costo acumulado en el digrafo.
+
+---
+
+## 💻 Estructura del Código
+
+| Archivo | Función |
 | :--- | :--- |
-| **`crear_datos.py`** | **Generación de Datos:** Define los 31 nodos (coordenadas reales) y genera las 120 rutas unidireccionales, calculando el costo, tiempo y riesgo con la fórmula de Haversine. |
-| **`algoritmo.py`** | **Núcleo Algorítmico:** Contiene la clase `Graph` y la implementación de **Floyd-Warshall** para obtener la matriz de costos y la matriz de predecesores (`P`). |
-| **`main_project.py`** | **Ejecución y TSP:** Carga el grafo, aplica la heurística del **Vecino Más Cercano** sobre el conjunto de 31 nodos, reconstruye el camino y genera el informe final y la visualización. |
+| **`crear_datos.py`** | **Motor de Datos:** Genera los nodos y aristas dirigidas. Implementa la fórmula de Haversine y la lógica de costo cuadrático. |
+| **`algoritmo.py`** | **Motor de Grafos:** Define la estructura de datos y ejecuta el algoritmo $O(V^3)$ de Floyd-Warshall. |
+| **`main_project.py`** | **Orquestador:** Ejecuta la heurística TSP, calcula métricas finales y genera el mapa interactivo con flechas de dirección. |
 
-###  Clave de Colores en la Visualización
-| Elemento | Color | Función |
-| :--- | :--- | :--- |
-| **Rutas Generales** | **Gris Oscuro** | Muestra todas las posibles rutas unidireccionales generadas en el archivo de datos. |
-| **Ruta Óptima (Circuito Final)** | **Naranja** | El camino más corto (menor costo combinado) seleccionado por el algoritmo para completar el circuito. |
-| **Base Principal (A001)** | **Azul** | Punto de inicio y finalización del viaje. |
-| **Nodos Críticos** | **Naranja/Rojo** | Puntos conflictivos que deben ser visitados. |
+### 🗺️ Visualización
+El sistema genera un mapa interactivo (`.html`) que muestra la **Ruta Óptima** en naranja con flechas de dirección (`►`) indicando el flujo del circuito, vital para visualizar el sentido único de los tramos.
+
+---
+*Trabajo Matemática Discreta - Universidad Austral - Ian V Connon G*

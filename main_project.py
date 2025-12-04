@@ -4,7 +4,7 @@ import os
 import webbrowser
 from typing import List, Dict, Tuple
 import folium
-from folium.plugins import MarkerCluster
+from folium.plugins import MarkerCluster, PolyLineTextPath  # <--- NUEVA IMPORTACIÓN
 from tabulate import tabulate 
 
 from algoritmo import Graph, construir_grafo_desde_csv, reconstruct_path 
@@ -114,14 +114,12 @@ def nearest_neighbor_tsp_subset(D: np.ndarray, P: np.ndarray, nodes_all: List[st
     }
 
 # --------------------------------------------------------------------------------
-# VISUALIZACIÓN
+# VISUALIZACIÓN (CON FLECHAS DE DIRECCIÓN)
 # --------------------------------------------------------------------------------
 
 def generar_visualizacion(df_puntos: pd.DataFrame, df_rutas_original: pd.DataFrame, resultado_tsp: Dict, nodos_imposibles: List[str], grafo: Graph):
     """
-    Genera un mapa mundial interactivo usando Folium.
-    
-    NOTA: Se corrigió la firma de la función para aceptar 5 argumentos.
+    Genera un mapa mundial interactivo usando Folium con flechas de dirección.
     """
     mapa = folium.Map(location=[5, 25], zoom_start=4, tiles="CartoDB positron")
     
@@ -140,11 +138,11 @@ def generar_visualizacion(df_puntos: pd.DataFrame, df_rutas_original: pd.DataFra
             puntos, 
             color=color, 
             weight=1.5, 
-            opacity=0.5,
+            opacity=0.3, # Un poco más transparente para resaltar la ruta óptima
             tooltip=tooltip_text
         ).add_to(mapa)
 
-    # 2. Ruta Óptima (Naranja) - Muestra cada tramo directo del camino de Floyd-Warshall
+    # 2. Ruta Óptima (Naranja) - CON FLECHAS DE DIRECCIÓN
     if resultado_tsp['circuito_completo']:
         full_route = resultado_tsp['full_route']
         for i in range(len(full_route) - 1):
@@ -161,13 +159,24 @@ def generar_visualizacion(df_puntos: pd.DataFrame, df_rutas_original: pd.DataFra
                 tooltip_text = f"Tramo Óptimo: {origen_id} -> {destino_id}<br>"
                 tooltip_text += f"Costo: {cost:.2f} | Tiempo: {metrics['tiempo']}h | Riesgo: {metrics['riesgo']}"
                 
-                folium.PolyLine(
+                # Crear la línea del tramo
+                linea_tramo = folium.PolyLine(
                     [[origen_data['LAT'], origen_data['LON']], 
                      [destino_data['LAT'], destino_data['LON']]],
                     color='orange', 
-                    weight=4.0, 
-                    opacity=1.0,
+                    weight=5.0, # Línea más gruesa para destacar
+                    opacity=0.9,
                     tooltip=tooltip_text
+                ).add_to(mapa)
+
+                # --- AGREGAR FLECHAS DE DIRECCIÓN ---
+                # Usamos PolyLineTextPath para dibujar flechas sobre la línea
+                PolyLineTextPath(
+                    linea_tramo,
+                    '      ►      ',  # El símbolo de flecha con espacios para repetición
+                    repeat=True,
+                    offset=8,        # Desplazamiento para centrar sobre la línea
+                    attributes={'fill': 'black', 'font-weight': 'bold', 'font-size': '20'}
                 ).add_to(mapa)
 
     # 3. Nodos (Puntos Conflictivos y Base)
@@ -260,7 +269,6 @@ def ejecutar_optimizacion_circuito():
         print(f"Nodos faltantes: {len(resultado_tsp['nodos_pendientes'])}")
 
     # 6. Generar Visualización
-    # Se eliminó el parámetro nodos_imposibles, dejando 4 argumentos para la función corregida.
     generar_visualizacion(df_puntos, df_rutas_original, resultado_tsp, [], grafo)
 
 if __name__ == "__main__":
